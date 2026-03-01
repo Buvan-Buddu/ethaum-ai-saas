@@ -26,7 +26,23 @@ app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 const corsOrigins = env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean);
 app.use(
 	cors({
-		origin: ['http://localhost:5173', 'http://127.0.0.1:5173'], // Add common React patterns
+		origin: (origin, callback) => {
+			// Allow non-browser clients (curl/Postman) that don't send an Origin header.
+			if (!origin) return callback(null, true);
+
+			const normalizedOrigin = String(origin).trim().replace(/\/$/, '');
+
+			// Always allow explicitly configured origins.
+			if (corsOrigins.includes(normalizedOrigin)) return callback(null, normalizedOrigin);
+
+			// Dev-friendly: allow common local dev server ports (Vite will auto-bump to 5174+ if 5173 is taken).
+			if (env.NODE_ENV !== 'production') {
+				const localhostAnyPortOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+				if (localhostAnyPortOrigin.test(normalizedOrigin)) return callback(null, normalizedOrigin);
+			}
+
+			return callback(new Error(`CORS blocked origin: ${normalizedOrigin}`));
+		},
 		methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 		allowedHeaders: ['Content-Type', 'Authorization'],
 		credentials: true, // Important if using auth cookies/sessions down the line
